@@ -44,13 +44,32 @@ for i in range(NSLOTS):
     p.write64(slots + 8 * i, 0)
 p.dc_civac(slots, 8 * NSLOTS)
 
-for i, insn in enumerate(STUB):
-    p.write32(base + 0x8 + 4 * i, insn)
-p.write64(base + 0x30, slots)
-p.write32(base, BRANCH)
-p.dc_civac(base, 0x80)
-p.ic_ialluis()
-print(f"Stub installed, slots at {slots:#x}. Starting secondaries...")
+# m1n1 maps its own text read-only; write through the RW alias of RAM instead
+installed = False
+for region in (REGION_RW_EL0, REGION_RWX_EL0):
+    alias = base | region
+    try:
+        for i, insn in enumerate(STUB):
+            p.write32(alias + 0x8 + 4 * i, insn)
+        p.write64(alias + 0x30, slots)
+        p.write32(alias, BRANCH)
+    except Exception as e:
+        print(f"write via {alias:#x} failed: {e}")
+        continue
+    p.dc_civac(base, 0x80)
+    p.ic_ialluis()
+    check = [p.read32(base + 4 * i) for i in range(0x38 // 4)]
+    want = [BRANCH, ORIG4] + STUB + [NOP, slots & 0xffffffff, slots >> 32]
+    if check == want:
+        print(f"Stub installed via {alias:#x}, slots at {slots:#x}.")
+        installed = True
+        break
+    print(f"readback via {alias:#x} does not match: {[hex(x) for x in check[:4]]}")
+
+if not installed:
+    print("Could not install the stub. Not starting secondaries.")
+    sys.exit(1)
+print("Starting secondaries...")
 
 p.smp_start_secondaries()
 
