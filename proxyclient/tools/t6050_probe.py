@@ -26,7 +26,7 @@ pathlib.Path("adt-t6050.bin").write_bytes(adt)
 print(f"ADT: {len(adt)} bytes saved to adt-t6050.bin")
 
 chosen = u.adt["/chosen"]
-print("compatible:", u.adt["/"].compatible)
+print("compatible:", u.adt.compatible)
 print("chip-id:   ", hex(chosen.chip_id))
 print("firmware:  ", chosen.firmware_version)
 print("RAM:       ", hex(u.ba.mem_size))
