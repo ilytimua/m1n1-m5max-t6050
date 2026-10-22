@@ -27,6 +27,7 @@
 #include "uart.h"
 #include "uartproxy.h"
 #include "usb.h"
+#include "soc.h"
 #include "utils.h"
 #include "wdt.h"
 #include "xnuboot.h"
@@ -109,6 +110,35 @@ void run_actions(__maybe_unused u64 lp_sip0)
         printf(" Timed out\n");
     }
 #endif
+#endif
+
+#ifndef BRINGUP
+    if ((chip_id == T6050 || chip_id == T6051) && !usb_up) {
+        /* t605x bring-up: give a PC a short window to take over via the proxy */
+        usb_init();
+        usb_iodev_init();
+        usb_up = true;
+
+        printf("Waiting 3 s for a proxy connection (t605x)... ");
+        for (int i = 0; i < 300; i++) {
+            for (int j = 0; j < USB_IODEV_COUNT; j++) {
+                iodev_id_t iodev = IODEV_USB0 + j;
+
+                if (!(iodev_get_usage(iodev) & USAGE_UARTPROXY))
+                    continue;
+
+                usb_iodev_vuart_setup(iodev);
+                iodev_handle_events(iodev);
+                if (iodev_can_write(iodev) || iodev_can_write(IODEV_USB_VUART)) {
+                    printf(" Connected!\n");
+                    uartproxy_run(NULL);
+                    return;
+                }
+            }
+            mdelay(10);
+        }
+        printf(" none\n");
+    }
 #endif
 
     printf("Checking for payloads...\n");

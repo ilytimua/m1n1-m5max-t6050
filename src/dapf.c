@@ -7,6 +7,7 @@
 #include "memory.h"
 #include "pmgr.h"
 #include "string.h"
+#include "soc.h"
 #include "utils.h"
 
 struct dapf_t8020_config {
@@ -183,6 +184,13 @@ int dapf_init_all(void)
 
     while (entry->path != NULL) {
         if (adt_path_offset(adt, entry->path) < 0) {
+            entry++;
+            continue;
+        }
+        /* t605x: these DAPFs belong to Exclave-owned blocks, writing them SErrors */
+        if ((chip_id == T6050 || chip_id == T6051) &&
+            (!strcmp(entry->path, "/arm-io/dart-aop") || !strcmp(entry->path, "/arm-io/dart-isp0"))) {
+            printf("dapf: skipping %s on t605x\n", entry->path);
             entry++;
             continue;
         }

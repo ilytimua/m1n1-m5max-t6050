@@ -318,6 +318,32 @@ static int dt_set_chosen(void)
             bail("FDT: couldn't set random seed");
     }
 
+    if ((chip_id == T6050 || chip_id == T6051) && cur_boot_args.video.base) {
+        /*
+         * t605x bring-up: describe the notchless framebuffer for the
+         * applefb= + earlycon=efifb early console, unless already given.
+         */
+        const char *args = fdt_getprop(dt, node, "bootargs", NULL);
+        if (!args || !strstr(args, "applefb=")) {
+            u64 fb_base, fb_height;
+            char to_append[96];
+            int oldlen, newlen;
+            void *prop_data;
+
+            get_notchless_fb(&fb_base, &fb_height);
+            snprintf(to_append, sizeof(to_append), " applefb=%lx,%lu,%lu,%lu earlycon=efifb",
+                     fb_base, cur_boot_args.video.width, fb_height, cur_boot_args.video.stride);
+            printf("FDT: appending to bootargs:%s\n", to_append);
+
+            if (!fdt_get_property(dt, node, "bootargs", &oldlen) || oldlen < 1)
+                oldlen = 1;
+            newlen = oldlen + strlen(to_append);
+            if (fdt_setprop_placeholder(dt, node, "bootargs", newlen, &prop_data))
+                bail("FDT: failed to append to 'bootargs' property\n");
+            memcpy(prop_data + oldlen - 1, to_append, strlen(to_append) + 1);
+        }
+    }
+
     if (!cpu_features->apple_sysregs_unlocked) {
         /*
          * M4 and later lose architectural state in WFI and WFIT. Add the
@@ -2892,6 +2918,10 @@ int kboot_prepare_dt(void *fdt)
     if (dt_setup_sio())
         return -1;
     if (dt_reserve_asc_firmware("/arm-io/isp", "/arm-io/isp0", "isp", false, isp_iova_base()))
+        return -1;
+    /* t605x: MTP (keyboard/trackpad) keeps its OS log in DRAM, reserve all segments */
+    if ((chip_id == T6050 || chip_id == T6051) && fdt_get_alias(dt, "mtp") &&
+        dt_reserve_asc_firmware("/arm-io/mtp", NULL, "mtp", false, 0))
         return -1;
     if (dt_set_isp_fwdata())
         return -1;
