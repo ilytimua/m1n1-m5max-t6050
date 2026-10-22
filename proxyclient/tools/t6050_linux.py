@@ -15,9 +15,38 @@ parser.add_argument('kernel', type=pathlib.Path, help="Image.gz")
 parser.add_argument('dtb', type=pathlib.Path)
 parser.add_argument('initramfs', type=pathlib.Path)
 parser.add_argument('-b', '--bootargs', type=str, required=True)
+parser.add_argument('--hide', action='append', default=None, metavar='NODE',
+                    help="ADT node name to hide from m1n1 (renamed in place, same length)")
 args = parser.parse_args()
 
+# DAPF writes to these DARTs raise an SError on t6050 (Exclave-owned AOP/ISP)
+if args.hide is None:
+    args.hide = ["dart-aop", "dart-isp0"]
+
 from m1n1.setup import *
+
+
+def hide_adt_node(name):
+    """Rename an ADT node in m1n1's live ADT without changing its size.
+
+    m1n1 keeps pointers into the ADT, so the tree must not be rebuilt;
+    only the last character of the node's "name" property is changed.
+    """
+    adt = u.get_adt()
+    adt_base = (u.ba.devtree - u.ba.virt_base + u.ba.phys_base) & 0xffffffffffffffff
+    value = name.encode() + b"\0"
+    needle = b"name".ljust(32, b"\0") + len(value).to_bytes(4, "little") + value
+    off = adt.find(needle)
+    if off < 0 or adt.find(needle, off + 1) >= 0:
+        print(f"ADT: node {name} not found or not unique, leaving it")
+        return
+    pos = off + 36 + len(name) - 1
+    iface.writemem(adt_base + pos, b"X")
+    print(f"ADT: hid {name} -> {name[:-1]}X")
+
+
+for name in args.hide:
+    hide_adt_node(name)
 
 kernel_gz = args.kernel.read_bytes()
 dtb = args.dtb.read_bytes()
