@@ -57,7 +57,24 @@ applefb = f"applefb={base + skip * stride:x},{width},{height - skip},{stride}"
 args.bootargs = f"{applefb} earlycon=efifb {args.bootargs}"
 
 kernel_gz = args.kernel.read_bytes()
-dtb = args.dtb.read_bytes()
+dtb = bytearray(args.dtb.read_bytes())
+
+# MTP firmware segments: the DT carries placeholder physical addresses
+# 0xdead0000_0000000N in /reserved-memory; fill in the live ones from the ADT.
+import struct
+seg = u.adt["/arm-io/mtp"]._properties.get("segment-ranges", b"")
+for i in range(len(seg) // 32):
+    phys, iova, remap, size = struct.unpack_from("<QQQQ", seg, 32 * i)
+    needle = struct.pack(">Q", 0xdead000000000000 | i)
+    off = dtb.find(needle)
+    if off < 0 or dtb.find(needle, off + 1) >= 0:
+        print(f"MTP seg{i}: placeholder not found or not unique, leaving it")
+        continue
+    dtb[off:off + 8] = struct.pack(">Q", phys)
+    print(f"MTP seg{i}: phys {phys:#x} iova {iova:#x} size {size & 0xffffffff:#x}")
+if dtb.find(struct.pack(">I", 0xdead0000)) >= 0:
+    print("WARNING: unpatched MTP placeholder left in DTB")
+dtb = bytes(dtb)
 initramfs = args.initramfs.read_bytes()
 
 print(f'Setting boot args: "{args.bootargs}"')
