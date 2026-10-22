@@ -51,9 +51,9 @@ for name in args.hide:
 # Early framebuffer console (kernel patch kernel/patches/applefb_earlycon.py):
 # describe the iBoot framebuffer, skipping the rows under the camera notch.
 v = u.ba.video
+base, width, height, stride = int(v.base), int(v.width), int(v.height), int(v.stride)
 skip = 80
-fb_base = v.base + skip * v.stride
-applefb = f"applefb={fb_base:x},{v.width},{v.height - skip},{v.stride}"
+applefb = f"applefb={base + skip * stride:x},{width},{height - skip},{stride}"
 args.bootargs = f"{applefb} earlycon=efifb {args.bootargs}"
 
 kernel_gz = args.kernel.read_bytes()
