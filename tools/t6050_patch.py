@@ -5,7 +5,7 @@
 2. kboot: reserve the MTP firmware segments (like DCP/SIO) via alias "mtp".
 3. kboot: on t605x append "applefb=... earlycon=efifb" for the early fb console.
 4. main: on t605x wait a few seconds for a USB proxy before booting a payload.
-Run from the m1n1 tree root. Idempotent.
+Run from the m1n1 tree root. Idempotent; output is clang-formatted.
 """
 import pathlib
 
@@ -18,6 +18,12 @@ def patch(path, old, new, marker):
     assert s.count(old) == 1, (path, old[:60])
     p.write_text(s.replace(old, new))
     print(f"{path}: patched")
+
+# 0. chip ids (T6050/T6051) for dapf.c and main.c, keeping includes sorted
+patch("src/dapf.c", '#include "pmgr.h"\n#include "string.h"\n',
+      '#include "pmgr.h"\n#include "soc.h"\n#include "string.h"\n', '#include "soc.h"')
+patch("src/main.c", '#include "smp.h"\n#include "string.h"\n',
+      '#include "smp.h"\n#include "soc.h"\n#include "string.h"\n', '#include "soc.h"')
 
 # 1. DAPF
 patch("src/dapf.c",
@@ -32,8 +38,8 @@ patch("src/dapf.c",
             continue;
         }
         /* t605x: these DAPFs belong to Exclave-owned blocks, writing them SErrors */
-        if ((chip_id == T6050 || chip_id == T6051) &&
-            (!strcmp(entry->path, "/arm-io/dart-aop") || !strcmp(entry->path, "/arm-io/dart-isp0"))) {
+        if ((chip_id == T6050 || chip_id == T6051) && (!strcmp(entry->path, "/arm-io/dart-aop") ||
+                                                       !strcmp(entry->path, "/arm-io/dart-isp0"))) {
             printf("dapf: skipping %s on t605x\\n", entry->path);
             entry++;
             continue;

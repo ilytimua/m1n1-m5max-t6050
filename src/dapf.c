@@ -6,8 +6,8 @@
 #include "malloc.h"
 #include "memory.h"
 #include "pmgr.h"
-#include "string.h"
 #include "soc.h"
+#include "string.h"
 #include "utils.h"
 
 struct dapf_t8020_config {
@@ -188,8 +188,8 @@ int dapf_init_all(void)
             continue;
         }
         /* t605x: these DAPFs belong to Exclave-owned blocks, writing them SErrors */
-        if ((chip_id == T6050 || chip_id == T6051) &&
-            (!strcmp(entry->path, "/arm-io/dart-aop") || !strcmp(entry->path, "/arm-io/dart-isp0"))) {
+        if ((chip_id == T6050 || chip_id == T6051) && (!strcmp(entry->path, "/arm-io/dart-aop") ||
+                                                       !strcmp(entry->path, "/arm-io/dart-isp0"))) {
             printf("dapf: skipping %s on t605x\n", entry->path);
             entry++;
             continue;
