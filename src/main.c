@@ -119,8 +119,8 @@ void run_actions(__maybe_unused u64 lp_sip0)
         usb_iodev_init();
         usb_up = true;
 
-        printf("Waiting 3 s for a proxy connection (t605x)... ");
-        for (int i = 0; i < 300; i++) {
+        printf("Waiting 5 s for a proxy connection (t605x)... ");
+        for (int i = 0; i < 500; i++) {
             for (int j = 0; j < USB_IODEV_COUNT; j++) {
                 iodev_id_t iodev = IODEV_USB0 + j;
 
