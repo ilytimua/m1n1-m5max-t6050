@@ -48,6 +48,14 @@ def hide_adt_node(name):
 for name in args.hide:
     hide_adt_node(name)
 
+# Early framebuffer console (kernel patch kernel/patches/applefb_earlycon.py):
+# describe the iBoot framebuffer, skipping the rows under the camera notch.
+v = u.ba.video
+skip = 80
+fb_base = v.base + skip * v.stride
+applefb = f"applefb={fb_base:x},{v.width},{v.height - skip},{v.stride}"
+args.bootargs = f"{applefb} earlycon=efifb {args.bootargs}"
+
 kernel_gz = args.kernel.read_bytes()
 dtb = args.dtb.read_bytes()
 initramfs = args.initramfs.read_bytes()
