@@ -25,6 +25,12 @@ patch("src/dapf.c", '#include "pmgr.h"\n#include "string.h"\n',
 patch("src/main.c", '#include "smp.h"\n#include "string.h"\n',
       '#include "smp.h"\n#include "soc.h"\n#include "string.h"\n', '#include "soc.h"')
 
+# 0b. smaller .bss: iBoot does not start raw images larger than 0x4D0000 here
+patch("src/smp_asm.h", "#define MAX_CPUS     32\n",
+      "/*\n * t6050 has 18 CPUs. 24 (not 32) keeps the raw m1n1 image at or below 0x4D0000\n"
+      " * bytes: larger raw boot objects are not started by iBoot on this machine.\n */\n"
+      "#define MAX_CPUS     24\n", "#define MAX_CPUS     24")
+
 # 1. DAPF
 patch("src/dapf.c",
 """    while (entry->path != NULL) {
