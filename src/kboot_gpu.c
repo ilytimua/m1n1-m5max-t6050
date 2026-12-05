@@ -490,6 +490,93 @@ static int fdt_set_aux_opp(void *dt, int gpu, const char *prop, const struct aux
     return 0;
 }
 
+static void dt_reserve_adt_u64_region(void *dt, int node, const char *base_prop,
+                                      const char *size_prop)
+{
+    u64 base = 0;
+    u64 size = 0;
+
+    if (ADT_GETPROP(adt, node, base_prop, &base) < 0 || !base)
+        return;
+    if (ADT_GETPROP(adt, node, size_prop, &size) < 0 || !size)
+        return;
+
+    u64 aligned = ALIGN_UP(size, SZ_16K);
+    if (fdt_add_mem_rsv(dt, base, aligned)) {
+        printf("FDT: GPU(t6050): failed to reserve %s 0x%lx+0x%lx\n", base_prop, base, aligned);
+        return;
+    }
+    printf("FDT: GPU(t6050): reserve %s 0x%lx+0x%lx\n", base_prop, base, aligned);
+}
+
+static void dt_reserve_adt_segments(void *dt, const char *adt_path)
+{
+    int node = adt_path_offset(adt, adt_path);
+    if (node < 0) {
+        printf("FDT: GPU(t6050): %s not found in ADT\n", adt_path);
+        return;
+    }
+
+    u32 len = 0;
+    const struct adt_segment_ranges *seg = adt_getprop(adt, node, "segment-ranges", &len);
+    if (!seg || len < sizeof(*seg)) {
+        printf("FDT: GPU(t6050): %s has no segment-ranges\n", adt_path);
+        return;
+    }
+
+    u32 count = len / sizeof(*seg);
+    for (u32 i = 0; i < count; i++) {
+        if (!seg[i].phys || !seg[i].size)
+            continue;
+        u64 aligned = ALIGN_UP((u64)seg[i].size, SZ_16K);
+        if (fdt_add_mem_rsv(dt, seg[i].phys, aligned)) {
+            printf("FDT: GPU(t6050): failed to reserve %s seg[%u] 0x%lx+0x%lx\n", adt_path, i,
+                   seg[i].phys, aligned);
+            continue;
+        }
+        printf("FDT: GPU(t6050): reserve %s seg[%u] 0x%lx+0x%lx\n", adt_path, i, seg[i].phys,
+               aligned);
+    }
+}
+
+static int dt_set_gpu_t6050(void *dt)
+{
+    printf("FDT: GPU(t6050): reserving pre-loaded ASC firmware and UAT/SAPT carveouts\n");
+
+    dt_reserve_adt_segments(dt, "/arm-io/gfx-asc/iop-gfx-nub");
+    dt_reserve_adt_segments(dt, "/arm-io/gfx1-asc/iop-gfx1-nub");
+
+    int sgx = adt_path_offset(adt, "/arm-io/sgx");
+    if (sgx >= 0) {
+        dt_reserve_adt_u64_region(dt, sgx, "gfx-handoff-base", "gfx-handoff-size");
+        dt_reserve_adt_u64_region(dt, sgx, "gfx-shared-region-base", "gfx-shared-region-size");
+        dt_reserve_adt_u64_region(dt, sgx, "gfx-shared-l2-region-base",
+                                  "gfx-shared-l2-region-size");
+        dt_reserve_adt_u64_region(dt, sgx, "gpu-region-base", "gpu-region-size");
+    } else {
+        printf("FDT: GPU(t6050): /arm-io/sgx not found in ADT\n");
+    }
+
+    int sapt = adt_path_offset(adt, "/arm-io/sapt");
+    if (sapt >= 0) {
+        u64 table_addr = 0;
+        u64 n_entries = 0;
+        if (ADT_GETPROP(adt, sapt, "table-address", &table_addr) >= 0 && table_addr &&
+            ADT_GETPROP(adt, sapt, "n-entries", &n_entries) >= 0 && n_entries) {
+            u64 aligned = ALIGN_UP(n_entries / 4, SZ_16K);
+            if (fdt_add_mem_rsv(dt, table_addr, aligned))
+                printf("FDT: GPU(t6050): failed to reserve sapt 0x%lx+0x%lx\n", table_addr,
+                       aligned);
+            else
+                printf("FDT: GPU(t6050): reserve sapt 0x%lx+0x%lx\n", table_addr, aligned);
+        }
+    } else {
+        printf("FDT: GPU(t6050): /arm-io/sapt not found in ADT\n");
+    }
+
+    return 0;
+}
+
 int dt_set_gpu(void *dt)
 {
     bool has_cs_afr = false;
@@ -521,6 +608,9 @@ int dt_set_gpu(void *dt)
         case T8112:
             calc_power = calc_power_t600x;
             break;
+        case T6050:
+        case T6051:
+            return dt_set_gpu_t6050(dt);
         default:
             printf("ADT: GPU: unsupported chip!\n");
             return 0;

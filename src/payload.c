@@ -315,6 +315,8 @@ int payload_run(void)
 
     if (kernel && fdt) {
         cpufreq_init();
+        // t6050: started again to test the macOS 27.3 mBoot fix for raw boot objects
+        // (smp.c numbers the +0x4 mask bits linearly on t605x)
         smp_start_secondaries();
         mitigations_perform();
         if (enable_tso) {

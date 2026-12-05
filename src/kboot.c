@@ -313,6 +313,14 @@ static int dt_set_chosen(void)
     if (fdt_setprop(dt, node, "asahi,m1n1-stage2-version", m1n1_version, strlen(m1n1_version) + 1))
         bail("FDT: couldn't set asahi,m1n1-stage2-version\n");
 
+    if (chip_id == T6050) {
+        /* j714c SMP bring-up: where iBoot's ADT is, for a read-only dump from Linux */
+        fdt64_t adt_reg[2] = {cpu_to_fdt64((u64)adt), cpu_to_fdt64(cur_boot_args.devtree_size)};
+
+        if (fdt_setprop(dt, node, "j714c,adt", adt_reg, sizeof(adt_reg)))
+            bail("FDT: couldn't set j714c,adt\n");
+    }
+
     if (dt_set_rng_seed_sep(node)) {
         if (dt_set_rng_seed_adt(node))
             bail("FDT: couldn't set random seed");
@@ -350,7 +358,12 @@ static int dt_set_chosen(void)
          * bootargs to prevent Linux from crashing in the idle loop and delay
          * function.
          */
-        const char to_append[] = " idle=nop arm64.nowfxt";
+        /*
+         * t605x: the kernel's idle=wfisave saves registers around WFI
+         * (kernel/patches/wfi_save_idle.py), so idle cores sleep instead of spinning.
+         */
+        const char *to_append = (chip_id == T6050 || chip_id == T6051) ?
+            " idle=wfisave arm64.nowfxt" : " idle=nop arm64.nowfxt";
         printf("FDT: appending to bootargs:%s\n", to_append);
 
         /*
@@ -363,12 +376,12 @@ static int dt_set_chosen(void)
 
         if (!fdt_get_property(dt, node, "bootargs", &oldlen) || oldlen < 1)
             oldlen = 1;
-        newlen = oldlen + sizeof(to_append) - 1;
+        newlen = oldlen + strlen(to_append);
 
         if (fdt_setprop_placeholder(dt, node, "bootargs", newlen, &prop_data))
             bail("FDT: failed to append to 'bootargs' property\n");
 
-        strncpy(prop_data + oldlen - 1, to_append, sizeof(to_append));
+        memcpy(prop_data + oldlen - 1, to_append, strlen(to_append) + 1);
     }
 
     return 0;
@@ -638,6 +651,14 @@ static int dt_set_cpus(void)
 
         u64 mpidr = smp_get_mpidr(cpu);
 
+        if (dt_mpidr != mpidr && (chip_id == T6050 || chip_id == T6051)) {
+            /* t605x bring-up: P-core MPIDRs not yet confirmed, trust the core itself */
+            printf("FDT: CPU %d MPIDR 0x%lx in DT, core reports 0x%lx: fixing reg\n", cpu,
+                   dt_mpidr, mpidr);
+            if (fdt_setprop_inplace_u64(dt, node, "reg", mpidr))
+                bail_cleanup("FDT: couldn't fix reg of CPU %d\n", cpu);
+            dt_mpidr = mpidr;
+        }
         if (dt_mpidr != mpidr)
             bail_cleanup("FDT: DT CPU %d MPIDR mismatch: 0x%lx != 0x%lx\n", cpu, dt_mpidr, mpidr);
 
