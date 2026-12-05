@@ -1,3 +1,46 @@
+# m1n1 for M5 Max (t6050) — unofficial fork
+
+This is a personal, **unofficial** fork of [AsahiLinux/m1n1](https://github.com/AsahiLinux/m1n1)
+with changes for the Apple M5 Max (SoC **t6050**, tested on MacBook Pro 14" Mac17,7, board J714c).
+It should also apply to other M5 Max machines, but only J714c has been tested.
+
+The Linux side (device tree, kernel patches, initramfs, hardware notes) lives in
+[linux-m5max-t6050](https://github.com/ilytimua/linux-m5max-t6050).
+
+- Base: upstream m1n1 commit `7cde7d1a` ("experiments: Fix SPRR access bit names"); the full
+  upstream history is kept, the t6050 changes are the commits on top of it.
+- What the changes do: start the 18 CPU cores on t605x (linear start mask), `idle=wfisave`,
+  MPIDR fixup, GPU firmware/carveout reservations, DAPF skip, MTP firmware reservation,
+  early framebuffer console, and proxyclient tools (`proxyclient/tools/t6050_*.py`,
+  `tools/t6050_patch.py`). SMP needs the macOS 27.3 (or later) boot loader on the volume that
+  holds the raw boot object.
+
+## Honest note: AI-assisted work, not an Asahi contribution
+
+The t6050 changes in this fork were written with heavy help from an AI assistant
+(Anthropic's Claude), driven and tested on real hardware by me. **This is not an Asahi Linux
+contribution.** The Asahi Linux project does not accept AI/LLM-assisted work (see
+[AGENTS.md](AGENTS.md) and <https://asahilinux.org/slop/>), so please do not submit anything
+from this fork upstream and do not report problems with it to the Asahi developers. Use it at
+your own risk; it is experimental bring-up code.
+
+No Apple binaries, firmware, ADT dumps, serial numbers or other machine identifiers are included.
+
+## Thanks to Asahi Linux
+
+Huge thanks to the [Asahi Linux](https://asahilinux.org/) developers. Without m1n1, their
+drivers and the years of reverse engineering behind them, none of this would have been
+possible. And special thanks for their bug report to Apple about secondary cores not starting
+from a custom raw boot object on M5 Pro / M5 Max / M5 Ultra — the fix in the macOS 27.3 boot
+loader is what made SMP work here. Without them everything would have been much harder.
+
+## License
+
+Same as upstream m1n1: MIT (see [LICENSE](LICENSE), [LICENSE.MIT](LICENSE.MIT) and
+[3rdparty_licenses](3rdparty_licenses)). All upstream copyrights are kept.
+
+---
+
 # m1n1: A bootloader and experimentation playground for Apple Silicon
 
 ## Building
